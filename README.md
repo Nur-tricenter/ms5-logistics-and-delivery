@@ -136,9 +136,10 @@ Guía paso a paso para ejecutarlo localmente: [docs/running-locally.md](docs/run
   unitarias.
 - **CI (PR a `main` o `dev`):** restore, verificación de formato, build, pruebas y análisis con
   reporte de cobertura en SonarCloud.
-- **Release (push a `main`, o manual sobre `main`):** dos jobs; el primero compila, prueba y
-  publica la imagen en GHCR; el segundo despliega la API en una VM EC2 por SSH + Docker, aplica
-  las migraciones EF sobre Neon y verifica `/health`. El monitoreo queda en Dozzle (puerto 9999).
+- **Release (push a `main`, o manual sobre `main`):** dos jobs; el primero compila, prueba,
+  actualiza SonarCloud de `main` con cobertura y publica la imagen en GHCR; el segundo despliega
+  la API en una VM EC2 por SSH + Docker, aplica las migraciones EF sobre Neon y verifica
+  `/health`. El monitoreo queda en Dozzle (puerto 9999).
 
 Guía completa, pasos manuales de AWS/GitHub/SonarCloud y verificación:
 [docs/CONTINUOUS_DELIVERY.md](docs/CONTINUOUS_DELIVERY.md).

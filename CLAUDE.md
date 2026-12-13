@@ -40,7 +40,8 @@ reopen, ready for review, or review requested) and restores, verifies formatting
 (SonarAnalyzer), tests, and runs the SonarCloud scan with coverage (`SONAR_PROJECT_KEY` /
 `SONAR_ORGANIZATION` in the workflow `env`, plus the `SONAR_TOKEN` / `NUGET_*` repository
 secrets). `.github/workflows/cd.yml` releases on push to `main` (and from a manual run on `main`);
-see `docs/CONTINUOUS_DELIVERY.md`.
+its build job also runs SonarCloud with coverage so the `main` branch analysis stays current. See
+`docs/CONTINUOUS_DELIVERY.md`.
 
 ```bash
 npm run format        # dotnet format whitespace

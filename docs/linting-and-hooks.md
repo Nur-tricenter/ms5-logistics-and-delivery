@@ -140,6 +140,10 @@ on push to `main` (see [CONTINUOUS_DELIVERY.md](CONTINUOUS_DELIVERY.md)).
 | **Build, format & tests** (`build-and-test`) | Restore → `dotnet format --verify-no-changes` (tabs rule) → `dotnet build` with SonarAnalyzer → `dotnet test` (299 tests). |
 | **SonarCloud scan** (`sonarcloud`) | On the PR head: `dotnet sonarscanner begin` → `dotnet build` → `dotnet test` with coverage → `dotnet sonarscanner end`, which uploads the analysis **and the coverage report** to sonarcloud.io. |
 
+The Release workflow's build job (`.github/workflows/cd.yml`, on push to `main`) also runs the
+SonarCloud scan with coverage, so the project's `main` branch analysis is refreshed after each
+merge. Keep `SONAR_TOKEN` set for both workflows.
+
 The hooks are local; CI runs the underlying tools directly (`dotnet format`, `dotnet build`,
 `dotnet test`), so it does not need Node or Husky.
 

@@ -3,8 +3,7 @@ name: CI
 # Integración continua de MS5.
 #
 # Se dispara únicamente al abrir o actualizar un pull request hacia main/dev, o al
-# pedir un review. No hay trigger de push ni workflow_dispatch: el enunciado exige
-# que el action de Build corra solo en PR o al solicitar review.
+# pedir un review.
 #
 # Job 1 (build-and-test): restore -> dotnet format --verify-no-changes -> build -> tests.
 # Job 2 (sonarcloud):     build -> tests con cobertura OpenCover -> análisis en SonarCloud.
@@ -24,11 +23,8 @@ permissions:
 env:
   SOLUTION: src/Nurtricenter.Api/Nurtricenter.Api.slnx
   DOTNET_VERSION: 10.0.x
-  # Feed privado Nur-tricenter (Nur.Tricenter.Integration). Sin estos secretos el
-  # restore falla; se validan explícitamente en cada job.
   NUGET_USERNAME: ${{ secrets.NUGET_USERNAME }}
   NUGET_TOKEN: ${{ secrets.NUGET_TOKEN }}
-  # Identidad del proyecto en sonarcloud.io (sensible a mayúsculas).
   SONAR_PROJECT_KEY: Nur-tricenter_ms5-logistics-and-delivery
   SONAR_ORGANIZATION: nur-tricenter
   DOTNET_NOLOGO: true
@@ -159,7 +155,7 @@ jobs:
             /d:sonar.sourceEncoding="UTF-8" \
             /d:sonar.cs.opencover.reportsPaths="TestResults/**/coverage.opencover.xml" \
             /d:sonar.cs.vstest.reportsPaths="TestResults/**/*.trx" \
-            /d:sonar.exclusions="**/Migrations/**,**/bin/**,**/obj/**" \
+            /d:sonar.exclusions="**/Migrations/**,**/bin/**,**/obj/**,.github/**,deploy/**,docs/**,**/*.md,**/*.yml,**/*.yaml" \
             /d:sonar.coverage.exclusions="**/Nurtricenter.Test/**,**/Migrations/**,**/Program.cs"
 
       - name: Build

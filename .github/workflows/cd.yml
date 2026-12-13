@@ -6,7 +6,7 @@
 #
 # Job 1 (build):   compila, ejecuta las pruebas y publica la imagen de la API en GHCR
 #                  con los tags sha-xxxxxxx y latest.
-# Job 2 (release): copia compose + deploy.sh a la VM, llama por SSH a deploy.sh
+# Job 2 (release): copia compose y deploy.sh a la VM, llama por SSH a deploy.sh
 #                  (login GHCR, migraciones EF sobre Neon, pull/up, health y rollback)
 #                  y verifica /health desde fuera. Dozzle queda como monitoreo.
 #
@@ -37,13 +37,15 @@ env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  SONAR_PROJECT_KEY: Nur-tricenter_ms5-logistics-and-delivery
+  SONAR_ORGANIZATION: nur-tricenter
 
 jobs:
   build:
     name: "Compilación, pruebas e imágenes"
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -51,8 +53,10 @@ jobs:
       tag: ${{ steps.version.outputs.tag }}
 
     steps:
-      - name: Checkout
+      - name: Checkout (historial completo para SonarCloud)
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Versión de la imagen
         id: version
@@ -70,6 +74,19 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'NuGet.config') }}
           restore-keys: nuget-${{ runner.os }}-
 
+      - name: Instalar Java 17 (lo exige el scanner)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Cache de SonarCloud
+        uses: actions/cache@v4
+        with:
+          path: ~/.sonar/cache
+          key: sonar-${{ runner.os }}
+          restore-keys: sonar-${{ runner.os }}-
+
       - name: Verificar secretos del feed NuGet
         run: |
           if [ -z "$NUGET_USERNAME" ] || [ -z "$NUGET_TOKEN" ]; then
@@ -80,11 +97,46 @@ jobs:
       - name: Restore
         run: dotnet restore "$SOLUTION"
 
+      - name: Verificar SONAR_TOKEN
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::error::Falta el secreto SONAR_TOKEN (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - name: Instalar SonarScanner for .NET
+        run: dotnet tool install --global dotnet-sonarscanner --version 12.1.0
+
+      - name: Iniciar análisis SonarCloud
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          dotnet sonarscanner begin \
+            /k:"$SONAR_PROJECT_KEY" \
+            /o:"$SONAR_ORGANIZATION" \
+            /d:sonar.host.url="https://sonarcloud.io" \
+            /d:sonar.token="$SONAR_TOKEN" \
+            /d:sonar.sourceEncoding="UTF-8" \
+            /d:sonar.cs.opencover.reportsPaths="TestResults/**/coverage.opencover.xml" \
+            /d:sonar.cs.vstest.reportsPaths="TestResults/**/*.trx" \
+            /d:sonar.exclusions="**/Migrations/**,**/bin/**,**/obj/**,.github/**,deploy/**,docs/**,**/*.md,**/*.yml,**/*.yaml" \
+            /d:sonar.coverage.exclusions="**/Nurtricenter.Test/**,**/Migrations/**,**/Program.cs"
+
       - name: Compilación
         run: dotnet build "$SOLUTION" --configuration Release --no-restore
 
-      - name: Pruebas
-        run: dotnet test "$SOLUTION" --configuration Release --no-build --no-restore
+      - name: Pruebas con cobertura (OpenCover)
+        run: >
+          dotnet test "$SOLUTION" --configuration Release --no-build --no-restore
+          --settings coverlet.runsettings --results-directory TestResults
+          --collect:"XPlat Code Coverage" --logger "trx;LogFileName=release.trx"
+
+      - name: Enviar análisis a SonarCloud
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"
 
       - name: Login en GHCR
         uses: docker/login-action@v3
@@ -110,7 +162,6 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.version=${{ steps.version.outputs.tag }}
-          # La imagen restaura Nur.Tricenter.Integration con BuildKit secrets.
           secrets: |
             nuget_username=${{ secrets.NUGET_USERNAME }}
             nuget_token=${{ secrets.NUGET_TOKEN }}
