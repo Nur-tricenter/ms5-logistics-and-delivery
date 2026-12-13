@@ -121,7 +121,7 @@ jobs:
             /d:sonar.sourceEncoding="UTF-8" \
             /d:sonar.cs.opencover.reportsPaths="TestResults/**/coverage.opencover.xml" \
             /d:sonar.cs.vstest.reportsPaths="TestResults/**/*.trx" \
-            /d:sonar.exclusions="**/Migrations/**,**/bin/**,**/obj/**" \
+            /d:sonar.exclusions="**/Migrations/**,**/bin/**,**/obj/**,.github/**,deploy/**,docs/**,**/*.md,**/*.yml,**/*.yaml" \
             /d:sonar.coverage.exclusions="**/Nurtricenter.Test/**,**/Migrations/**,**/Program.cs"
 
       - name: Compilación
