@@ -318,7 +318,7 @@ dotnet test src/Nurtricenter.Api/Nurtricenter.Api.slnx
 ```
 
 Restoring needs the private feed token (`NUGET_USERNAME` / `NUGET_TOKEN`, see §4.1). The suite
-(289 tests) includes connectivity-specific guards on top of the domain/use-case tests:
+(299 tests) includes connectivity-specific guards on top of the domain/use-case tests:
 
 | Test | What it guards |
 |---|---|

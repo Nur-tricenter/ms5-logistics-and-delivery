@@ -4,7 +4,7 @@ This document outlines the testing strategy, architecture, and key decisions for
 
 ## 1. Overview
 
-The test suite consists of **289 tests** (284 Unit Tests, 5 Integration Tests) and is built using:
+The test suite consists of **299 tests** (290 unit tests, 9 integration tests) and is built using:
 - **xUnit**: The core testing framework.
 - **FluentAssertions**: For highly readable, fluent-style assertions.
 - **Moq**: For mocking dependencies like Repositories and external HTTP services.
@@ -55,20 +55,28 @@ MS5 makes no outbound HTTP calls at request time: patient names arrive with the 
 
 ## 4. Running the Tests
 
-To execute the test suite, use the .NET CLI from the repository root:
+To execute the test suite, use the .NET CLI from the repository root. There is no solution file
+at the root, so point at the `.slnx`:
 
 **Run all tests:**
 ```bash
-dotnet test
+dotnet test src/Nurtricenter.Api/Nurtricenter.Api.slnx
 ```
 
 **Run only Unit Tests:**
 ```bash
-dotnet test --filter "FullyQualifiedName!~Integration"
+dotnet test src/Nurtricenter.Api/Nurtricenter.Api.slnx \
+  --filter "FullyQualifiedName!~Nurtricenter.Test.Integration."
 ```
 
 **Run only Integration Tests:**
 ```bash
-dotnet test --filter "FullyQualifiedName~Integration"
+dotnet test src/Nurtricenter.Api/Nurtricenter.Api.slnx \
+  --filter "FullyQualifiedName~Nurtricenter.Test.Integration."
 ```
+
+The filter is namespace-scoped on purpose. `FullyQualifiedName!~Integration` also excludes
+`PublishIntegrationEventHandlersTests`, which is a unit-test class despite having "Integration"
+in its name. `npm run test:unit` uses the namespace-scoped filter and is what the pre-commit
+hook runs.
 
