@@ -16,6 +16,8 @@ public sealed class CreateCourier(IMediator mediator) : EndpointBaseAsync
 		var command = new CreateCourierCommand(request.FullName);
 		var response = await mediator.Send(command, cancellationToken);
 
+		var stringTest = "test para flujo ci-cd"; //TODO: delete later
+
 		return Created($"/api/v1/couriers/{response.Id}", response);
 	}
 }
