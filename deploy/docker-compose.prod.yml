@@ -1,0 +1,55 @@
+name: ms5
+
+# Producción de MS5: solo la API + un job de migraciones + Dozzle.
+# El worker, PostgreSQL y RabbitMQ no forman parte de este despliegue: la API usa
+# la base Neon existente.
+#
+# La conexión de Neon vive en /opt/ms5/app.env (modo 600) y se pasa con env_file,
+# no con interpolación de Compose, para no romper contraseñas con $.
+# deploy.sh exporta MS5_TAG con la imagen sha-xxxxxxx construida por GitHub Actions.
+
+services:
+  migrate:
+    image: ${MS5_IMAGE:-ghcr.io/nur-tricenter/ms5-logistics-api}:${MS5_TAG:?Falta MS5_TAG}
+    # El ENTRYPOINT de la imagen es ["dotnet", "Nurtricenter.Api.dll"]; este
+    # command lo convierte en "dotnet Nurtricenter.Api.dll --migrate".
+    command: ["--migrate"]
+    env_file: [app.env]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      HttpsRedirection__Enabled: "false"
+    # El perfil evita que un `docker compose up` normal ejecute migraciones por accidente.
+    profiles: ["migrate"]
+    restart: "no"
+
+  api:
+    image: ${MS5_IMAGE:-ghcr.io/nur-tricenter/ms5-logistics-api}:${MS5_TAG:?Falta MS5_TAG}
+    env_file: [app.env]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_HTTP_PORTS: "8080"
+      HttpsRedirection__Enabled: "false"
+      # Sin Consul en este despliegue: /health responde con cero checks.
+      ServiceRegistration__ServiceDiscoveryAddress: ""
+      branchCoordinates__latitude: "-17.768853725548713"
+      branchCoordinates__longitude: "-63.18276022365929"
+    ports: ["8080:8080"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+  dozzle:
+    image: amir20/dozzle:v11
+    environment:
+      DOZZLE_AUTH_PROVIDER: simple
+      DOZZLE_HOSTNAME: ms5-produccion
+      DOZZLE_NO_ANALYTICS: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./dozzle:/data
+    ports: ["9999:8080"]
+    restart: unless-stopped

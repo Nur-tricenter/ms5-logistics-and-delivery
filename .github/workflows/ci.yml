@@ -1,15 +1,20 @@
 name: CI
 
-# Se ejecuta en cada push (así el ciclo de integración continua corre también en
-# ramas de feature), en cada pull request y manualmente desde la pestaña Actions.
+# Integración continua de MS5.
+#
+# Se dispara únicamente al abrir o actualizar un pull request hacia main/dev, o al
+# pedir un review. No hay trigger de push ni workflow_dispatch: el enunciado exige
+# que el action de Build corra solo en PR o al solicitar review.
+#
+# Job 1 (build-and-test): restore -> dotnet format --verify-no-changes -> build -> tests.
+# Job 2 (sonarcloud):     build -> tests con cobertura OpenCover -> análisis en SonarCloud.
 on:
-  push:
-    branches: ['**']
   pull_request:
-  workflow_dispatch:
+    branches: [main, dev]
+    types: [opened, synchronize, reopened, ready_for_review, review_requested]
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions:
@@ -19,87 +24,130 @@ permissions:
 env:
   SOLUTION: src/Nurtricenter.Api/Nurtricenter.Api.slnx
   DOTNET_VERSION: 10.0.x
-  # Credenciales del feed privado de Nur-tricenter (Nur.Tricenter.*).
-  # Se configuran como secretos del repositorio; si no existen, se intenta con
-  # GITHUB_TOKEN (solo funciona si el token tiene acceso al paquete).
-  NUGET_USERNAME: ${{ secrets.NUGET_USERNAME || github.actor }}
-  NUGET_TOKEN: ${{ secrets.NUGET_TOKEN || secrets.GITHUB_TOKEN }}
-  # Identidad del proyecto en sonarcloud.io. Las claves son sensibles a
-  # mayúsculas y NO comparten formato: la organización es `nur-tricenter`
-  # (minúsculas) y el project key conserva la N mayúscula.
+  # Feed privado Nur-tricenter (Nur.Tricenter.Integration). Sin estos secretos el
+  # restore falla; se validan explícitamente en cada job.
+  NUGET_USERNAME: ${{ secrets.NUGET_USERNAME }}
+  NUGET_TOKEN: ${{ secrets.NUGET_TOKEN }}
+  # Identidad del proyecto en sonarcloud.io (sensible a mayúsculas).
   SONAR_PROJECT_KEY: Nur-tricenter_ms5-logistics-and-delivery
   SONAR_ORGANIZATION: nur-tricenter
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  HUSKY: 0
 
 jobs:
-  build-test:
-    name: Build, format & tests
+  build-and-test:
+    name: "Build, format & tests"
     runs-on: ubuntu-latest
     timeout-minutes: 20
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up .NET
+      - name: Instalar .NET ${{ env.DOTNET_VERSION }}
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
+      - name: Cache de paquetes NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'NuGet.config') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Verificar secretos del feed NuGet
+        run: |
+          if [ -z "$NUGET_USERNAME" ] || [ -z "$NUGET_TOKEN" ]; then
+            echo "::error::Faltan NUGET_USERNAME/NUGET_TOKEN (Settings > Secrets and variables > Actions). El feed privado Nur-tricenter los necesita."
+            exit 1
+          fi
+
       - name: Restore
         run: dotnet restore "$SOLUTION"
+
+      - name: Formato (regla de tabs)
+        run: dotnet format whitespace "$SOLUTION" --verify-no-changes --no-restore --verbosity diagnostic
 
       - name: Build (SonarAnalyzer)
         run: dotnet build "$SOLUTION" --configuration Release --no-restore --no-incremental
 
-      - name: Test
-        run: dotnet test "$SOLUTION" --configuration Release --no-build --no-restore
+      - name: Pruebas
+        run: >
+          dotnet test "$SOLUTION"
+          --configuration Release --no-build --no-restore
+          --logger "trx;LogFileName=tests.trx" --results-directory TestResults
+
+      - name: Publicar resultados de pruebas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/*.trx
+          if-no-files-found: ignore
 
   sonarcloud:
     name: SonarCloud scan
-    # Los pull requests desde forks no reciben secretos; se analiza en cada push.
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    # Los PR desde forks no reciben secretos: se saltan en vez de fallar.
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
+
     steps:
-      - name: Checkout
+      - name: Checkout del head del PR (no el merge preview)
         uses: actions/checkout@v4
         with:
-          # SonarCloud necesita el historial completo para el "blame" (SCM).
+          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
 
-      - name: Set up .NET
+      - name: Traer la rama base para el análisis de PR
+        run: |
+          git fetch --no-tags origin \
+            "+refs/heads/${{ github.event.pull_request.base.ref }}:refs/remotes/origin/${{ github.event.pull_request.base.ref }}"
+
+      - name: Instalar .NET ${{ env.DOTNET_VERSION }}
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: Set up Java (required by SonarCloud scanner)
+      - name: Instalar Java 17 (lo exige el scanner)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
-      - name: Cache SonarCloud scanner
+      - name: Cache de SonarCloud
         uses: actions/cache@v4
         with:
           path: ~/.sonar/cache
-          key: ${{ runner.os }}-sonar
-          restore-keys: ${{ runner.os }}-sonar
+          key: sonar-${{ runner.os }}
+          restore-keys: sonar-${{ runner.os }}-
 
-      - name: Install SonarScanner for .NET
-        run: dotnet tool install --global dotnet-sonarscanner --version 12.1.0
+      - name: Cache de paquetes NuGet
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Build.props', 'NuGet.config') }}
+          restore-keys: nuget-${{ runner.os }}-
 
-      - name: Restore
-        run: dotnet restore "$SOLUTION"
-
-      - name: Check SonarCloud token
+      - name: Verificar SONAR_TOKEN
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
           if [ -z "$SONAR_TOKEN" ]; then
-            echo "::error::Falta el secreto SONAR_TOKEN. Agrégalo en Settings > Secrets and variables > Actions."
+            echo "::error::Falta el secreto SONAR_TOKEN (Settings > Secrets and variables > Actions)."
             exit 1
           fi
 
-      - name: Begin SonarCloud analysis
+      - name: Restore
+        run: dotnet restore "$SOLUTION"
+
+      - name: Instalar SonarScanner for .NET
+        run: dotnet tool install --global dotnet-sonarscanner --version 12.1.0
+
+      - name: Iniciar análisis
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
@@ -110,24 +158,21 @@ jobs:
             /d:sonar.token="$SONAR_TOKEN" \
             /d:sonar.sourceEncoding="UTF-8" \
             /d:sonar.cs.opencover.reportsPaths="TestResults/**/coverage.opencover.xml" \
-            /d:sonar.exclusions="**/Migrations/**"
+            /d:sonar.cs.vstest.reportsPaths="TestResults/**/*.trx" \
+            /d:sonar.exclusions="**/Migrations/**,**/bin/**,**/obj/**" \
+            /d:sonar.coverage.exclusions="**/Nurtricenter.Test/**,**/Migrations/**,**/Program.cs"
 
       - name: Build
-        run: dotnet build "$SOLUTION" --configuration Release --no-restore
+        run: dotnet build "$SOLUTION" --configuration Release --no-restore --no-incremental
 
-      # Genera TestResults/**/coverage.opencover.xml (formato que SonarCloud
-      # importa según coverlet.runsettings). Sin este paso SonarCloud reporta 0.0%.
-      - name: Test with coverage
+      - name: Pruebas con cobertura (OpenCover)
         run: >
           dotnet test "$SOLUTION"
-          --configuration Release
-          --no-build
-          --no-restore
-          --settings coverlet.runsettings
-          --results-directory TestResults
-          --collect:"XPlat Code Coverage"
+          --configuration Release --no-build --no-restore
+          --settings coverlet.runsettings --results-directory TestResults
+          --collect:"XPlat Code Coverage" --logger "trx;LogFileName=sonar.trx"
 
-      - name: Verify coverage report
+      - name: Verificar reporte de cobertura
         run: |
           report=$(find TestResults -name coverage.opencover.xml -print -quit)
           if [ -z "$report" ]; then
@@ -136,7 +181,7 @@ jobs:
           fi
           echo "Reporte de cobertura: $report"
 
-      - name: End SonarCloud analysis
+      - name: Enviar análisis a SonarCloud
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"

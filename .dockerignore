@@ -14,10 +14,15 @@
 .git/
 .github/
 
-# Local configuration / secrets (must not be baked into the image)
-appsettings.Development.json
-appsettings.*.local.json
-secrets.json
+# Local configuration / secrets (must not be baked into the image).
+# Docker anchors slashless patterns at the context root, so **/ is required:
+# src/Nurtricenter.Api/appsettings.Development.json contains a live Neon connection.
+**/appsettings.Development.json
+**/appsettings.*.local.json
+**/secrets.json
+.env
+**/.env
+**/TestResults/
 
 # Docs and misc
 docs/

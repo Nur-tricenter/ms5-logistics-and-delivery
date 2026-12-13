@@ -10,6 +10,7 @@
 | [docs/connectivity-and-messaging.md](docs/connectivity-and-messaging.md) | Cómo funciona la integración: outbox transaccional, publicación a RabbitMQ, registro en Consul, ruteo del gateway, contratos en el shared kernel, troubleshooting. |
 | [docs/TESTING.md](docs/TESTING.md) | Suite de tests. |
 | [docs/linting-and-hooks.md](docs/linting-and-hooks.md) | SonarLint, `.editorconfig` (regla de tabs), hooks de git (Husky + lint-staged) y CI con GitHub Actions + SonarCloud. |
+| [docs/CONTINUOUS_DELIVERY.md](docs/CONTINUOUS_DELIVERY.md) | Ciclo CI/CD completo: hooks, CI con SonarCloud, release por SSH a una VM de AWS y monitoreo con Dozzle. |
 | [docs/domain-model.md](docs/domain-model.md) | Modelo de dominio. |
 
 ## Ejecución en la plataforma (recomendado)
@@ -128,3 +129,16 @@ la versión del paquete aquí.
 
 Guía completa del flujo y de cómo probarlo: [docs/connectivity-and-messaging.md](docs/connectivity-and-messaging.md).
 Guía paso a paso para ejecutarlo localmente: [docs/running-locally.md](docs/running-locally.md).
+
+## CI/CD
+
+- **Pre-commit:** Husky + lint-staged formatean los `.cs` en stage y se ejecutan las pruebas
+  unitarias.
+- **CI (PR a `main` o `dev`):** restore, verificación de formato, build, pruebas y análisis con
+  reporte de cobertura en SonarCloud.
+- **Release (push a `main`, o manual sobre `main`):** dos jobs; el primero compila, prueba y
+  publica la imagen en GHCR; el segundo despliega la API en una VM EC2 por SSH + Docker, aplica
+  las migraciones EF sobre Neon y verifica `/health`. El monitoreo queda en Dozzle (puerto 9999).
+
+Guía completa, pasos manuales de AWS/GitHub/SonarCloud y verificación:
+[docs/CONTINUOUS_DELIVERY.md](docs/CONTINUOUS_DELIVERY.md).
