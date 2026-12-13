@@ -17,7 +17,7 @@ pull request hacia main o dev (abrir, actualizar, reabrir, ready for review o pe
 
 merge a main (push a main), o Actions → Release → Run workflow (solo desde main)
    └─ Release (cd.yml)
-        ├─ build ──── restore → build → pruebas → imagen a GHCR (sha-xxxxxxx y latest)
+        ├─ build ──── restore → build → pruebas con cobertura → SonarCloud → imagen a GHCR
         └─ release ── scp de compose + deploy.sh a /opt/ms5
                       ssh vm "/opt/ms5/deploy.sh sha-xxxxxxx"
                             ├─ docker login ghcr.io (token del job por stdin)
@@ -41,6 +41,7 @@ producción
 | CI: compilación | `ci.yml`, job `Build, format & tests` |
 | CI: análisis en SonarCloud | `ci.yml`, job `SonarCloud scan` |
 | CI: cobertura en SonarCloud | `ci.yml`, job `SonarCloud scan` (OpenCover de `coverlet.runsettings`) |
+| SonarCloud de `main` tras el merge | `cd.yml`, job `build`: análisis + cobertura sobre `main` en cada push a `main` |
 | Build solo en PR o al pedir review | `ci.yml`: `pull_request` con `opened`, `synchronize`, `reopened`, `ready_for_review`, `review_requested`; sin `push` ni `workflow_dispatch` |
 | Release con 2 jobs: compilación y release | `cd.yml`: job `build` (compila, prueba y publica la imagen) y job `release` (despliegue por SSH) |
 | Release solo en push a `main` | `cd.yml`: `on: push: branches: [main]`; el `workflow_dispatch` está condicionado a `refs/heads/main` |
@@ -58,7 +59,7 @@ producción
 |---|---|
 | `.husky/pre-commit`, `package.json` | Hook de git: formato de los `.cs` en stage y pruebas unitarias. `npm install` lo activa |
 | `.github/workflows/ci.yml` | CI en cada pull request a `main`/`dev` y al pedir review |
-| `.github/workflows/cd.yml` | Release en cada push a `main`, o a mano desde `main` |
+| `.github/workflows/cd.yml` | Release en cada push a `main`, o a mano desde `main`; el job `build` también ejecuta SonarCloud con cobertura sobre `main` |
 | `Dockerfile` | Imagen multi-etapa de la API (también contiene el worker, que no se despliega aquí) |
 | `deploy/docker-compose.prod.yml` | Stack de la VM: migraciones one-shot, API y Dozzle. Solo se exponen la API (8080) y Dozzle (9999) |
 | `deploy/deploy.sh` | Script de la VM que aplica migraciones, actualiza la API y verifica `/health`, con rollback |
@@ -285,8 +286,9 @@ sobre `main`: los jobs están condicionados a `refs/heads/main`.
    no puede mergearse si falta un check requerido. SonarCloud muestra el análisis y cobertura > 0
    (la suite actual ronda el 70–80% de líneas).
 3. **Release:** Actions → Release muestra los dos jobs. El build publica
-   `ghcr.io/nur-tricenter/ms5-logistics-api:sha-xxxxxxx` y `:latest`; el release muestra el login
-   a GHCR, las migraciones, el `up -d` y `MS5 sha-… responde`.
+   `ghcr.io/nur-tricenter/ms5-logistics-api:sha-xxxxxxx` y `:latest`, y actualiza el análisis de
+   `main` en SonarCloud con cobertura; el release muestra el login a GHCR, las migraciones, el
+   `up -d` y `MS5 sha-… responde`.
 4. **Producción:**
    ```powershell
    curl.exe http://<IP>:8080/health
