@@ -331,16 +331,3 @@ sobre `main`: los jobs están condicionados a `refs/heads/main`.
 - Costo estimado con `t3.small` en `sa-east-1` prendida todo el mes: ~USD 18–19 de instancia +
   ~USD 3.65 de IPv4/Elastic IP + ~USD 1.6 de disco gp3 ≈ **USD 24/mes**. Con `t3.micro` ≈
   **USD 13/mes**. Los créditos de la cuenta cubren varios meses.
-
-## Guion del video (1–2 minutos)
-
-1. **(15 s)** Repo en GitHub: `.husky/pre-commit`, `ci.yml` y `cd.yml`. Haz un commit pequeño y
-   muestra cómo corren el formato y las pruebas unitarias.
-2. **(20 s)** Abre el PR: corre el **CI** (build y pruebas, SonarCloud con cobertura). Muestra que
-   `dev`/`main` no aceptan push directo.
-3. **(30 s)** Merge a `main`: arranca **Release** con sus dos jobs. Abre *Ejecutar deploy.sh en la
-   VM* (migraciones, `pull`, `up -d`, `MS5 sha-… responde`) y el resumen del run.
-4. **(15 s)** Navegador: `http://<IP>:8080/health`. En la VM: `cat /opt/ms5/.current-tag` muestra
-   el nuevo sha.
-5. **(15 s)** Dozzle en `http://<IP>:9999`: logs en vivo de la API, CPU y memoria.
-6. **(5 s)** Cierre: «Hooks, CI con SonarCloud, release por SSH con Docker y monitoreo con Dozzle».
