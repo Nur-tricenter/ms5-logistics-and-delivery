@@ -7,7 +7,9 @@
     "lint:staged": "lint-staged",
     "format": "dotnet format whitespace src/Nurtricenter.Api/Nurtricenter.Api.slnx",
     "format:check": "dotnet format whitespace src/Nurtricenter.Api/Nurtricenter.Api.slnx --verify-no-changes",
-    "lint": "dotnet build src/Nurtricenter.Api/Nurtricenter.Api.slnx"
+    "lint": "dotnet build src/Nurtricenter.Api/Nurtricenter.Api.slnx",
+    "test": "dotnet test src/Nurtricenter.Api/Nurtricenter.Api.slnx",
+    "test:unit": "dotnet test src/Nurtricenter.Test/Nurtricenter.Test.csproj --filter \"FullyQualifiedName!~Nurtricenter.Test.Integration.\" --nologo"
   },
   "lint-staged": {
     "*.cs": "dotnet format whitespace src/Nurtricenter.Api/Nurtricenter.Api.slnx --include"

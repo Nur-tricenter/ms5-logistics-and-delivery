@@ -67,10 +67,11 @@ rule because EF would regenerate them in its own style.
 
 ## 4. Hooks
 
-### `pre-commit` — format what you are committing
+### `pre-commit` — format + unit tests
 
 ```
 npx lint-staged --relative
+npm run test:unit
 ```
 
 `lint-staged` passes the staged C# files to
@@ -79,7 +80,10 @@ re-stages the formatted files. The `--relative` flag is required: `dotnet format
 does not match absolute paths.
 
 If the formatter changes a file, the commit includes the corrected (tab-indented) version. If
-`dotnet format` fails, the commit is aborted.
+`dotnet format` fails, the commit is aborted. After formatting, `npm run test:unit` runs the
+unit tests. The filter is `FullyQualifiedName!~Nurtricenter.Test.Integration.` (namespace-scoped
+with a trailing dot): the shorter `!~Integration` also excludes
+`PublishIntegrationEventHandlersTests`, a unit-test class with "Integration" in its name.
 
 ### `pre-push` — verify the whole solution
 
@@ -125,13 +129,16 @@ dotnet build src/Nurtricenter.Api/Nurtricenter.Api.slnx
 
 ## 7. CI (GitHub Actions) and SonarCloud
 
-The workflow is [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). It runs on every push
-(all branches), on pull requests and manually (`workflow_dispatch`).
+The workflow is [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). It runs **only on pull
+requests** to `main` or `dev` — on open, new commits, reopen, ready for review, or when a review
+is requested. There is no push trigger and no manual trigger: the assignment requires Build to run
+only on PR/review. The release pipeline is [`.github/workflows/cd.yml`](../.github/workflows/cd.yml)
+on push to `main` (see [CONTINUOUS_DELIVERY.md](CONTINUOUS_DELIVERY.md)).
 
 | Job | What it runs |
 | --- | --- |
-| **Build, format & tests** (`build-test`) | Restore → `dotnet format --verify-no-changes` (tabs rule) → `dotnet build` with SonarAnalyzer → `dotnet test` (299 tests). |
-| **SonarCloud scan** (`sonarcloud`) | On push only: `dotnet sonarscanner begin` → `dotnet build` → `dotnet test` with coverage → `dotnet sonarscanner end`, which uploads the analysis **and the coverage report** to sonarcloud.io. |
+| **Build, format & tests** (`build-and-test`) | Restore → `dotnet format --verify-no-changes` (tabs rule) → `dotnet build` with SonarAnalyzer → `dotnet test` (299 tests). |
+| **SonarCloud scan** (`sonarcloud`) | On the PR head: `dotnet sonarscanner begin` → `dotnet build` → `dotnet test` with coverage → `dotnet sonarscanner end`, which uploads the analysis **and the coverage report** to sonarcloud.io. |
 
 The hooks are local; CI runs the underlying tools directly (`dotnet format`, `dotnet build`,
 `dotnet test`), so it does not need Node or Husky.
@@ -162,7 +169,7 @@ dotnet test src/Nurtricenter.Api/Nurtricenter.Api.slnx \
   --collect:"XPlat Code Coverage"
 ```
 
-`TestResults/` is gitignored. Coverage appears in SonarCloud after the next push that runs the
+`TestResults/` is gitignored. Coverage appears in SonarCloud after the next PR run of the
 `sonarcloud` job.
 
 ### Required repository secrets
@@ -175,9 +182,9 @@ Configure them in **Settings → Secrets and variables → Actions**:
 | `NUGET_TOKEN` | Classic GitHub token with `read:packages` (the `Nur.Tricenter.*` kernel lives in the organization feed). |
 | `SONAR_TOKEN` | Token generated in SonarCloud (**My Account → Security**). Without it the `sonarcloud` job fails with an explanatory error. |
 
-If `NUGET_USERNAME` / `NUGET_TOKEN` are not defined, the workflow falls back to `github.actor` and
-the automatic `GITHUB_TOKEN` (with `packages: read`); that only works if the token can read the
-kernel package.
+The CD workflow needs additional secrets (`SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, and optional
+`SSH_KNOWN_HOSTS` / `SSH_PORT`); they are documented in
+[CONTINUOUS_DELIVERY.md](CONTINUOUS_DELIVERY.md).
 
 ### SonarCloud project setup (one time)
 
@@ -188,7 +195,9 @@ kernel package.
    `nur-tricenter` and `Nur-tricenter_ms5-logistics-and-delivery`). Keys are **case-sensitive**
    and do not share casing: the organization is lowercase, the project key keeps the capital `N`.
 3. Generate an analysis token and add it as the `SONAR_TOKEN` repository secret.
-4. Push a commit; the scan appears under **Activity** in the SonarCloud project.
+4. **Administration → Analysis Method → turn OFF Automatic Analysis.** CI-based analysis and
+   Automatic Analysis cannot run at the same time.
+5. Open a pull request; the scan appears under **Activity** in the SonarCloud project.
 
 The analysis parameters live in the workflow (`/d:sonar.host.url`, `/d:sonar.exclusions`, ...).
 EF migrations are excluded because they are generated code. This is a basic scan: no coverage is

@@ -1,1 +1,12 @@
+#!/usr/bin/env sh
+#
+# pre-commit: formatea los .cs en stage y ejecuta las pruebas unitarias.
+# Las pruebas de integración quedan fuera del commit (ver npm run test:unit).
+set -e
+
+# Formatea solo los C# en stage; lint-staged vuelve a agregar los archivos corregidos.
 npx lint-staged --relative
+
+# Pruebas unitarias. El filtro excluye SOLO el namespace de integración:
+# !~Integration también descartaría PublishIntegrationEventHandlersTests.
+npm run test:unit
